@@ -1,0 +1,140 @@
+<!doctype html>
+<html lang="id">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#f6f7f4" />
+    <meta
+      name="description"
+      content="Catat pemasukan dan pengeluaranmu dengan Moneywise."
+    />
+    <title>Moneywise — Catatan Keuangan</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Manrope:wght@400;500;600;700;800&display=swap"
+      rel="stylesheet"
+    />
+    <link rel="stylesheet" href="styles.css" />
+    <script src="app.js" defer></script>
+  </head>
+  <body>
+    <div class="app-shell">
+      <aside class="sidebar">
+        <a class="brand" href="#" aria-label="Moneywise beranda">
+          <span class="brand-mark" aria-hidden="true">m</span>
+          <span>moneywise<span class="brand-period">.</span></span>
+        </a>
+
+        <nav class="main-nav" aria-label="Navigasi utama">
+          <button class="nav-link active" data-view="dashboard" type="button">
+            <span class="nav-icon" aria-hidden="true">◫</span> Dashboard
+          </button>
+          <button class="nav-link" data-view="transactions" type="button">
+            <span class="nav-icon" aria-hidden="true">↕</span> Transaksi
+          </button>
+        </nav>
+      </aside>
+
+      <main class="main-content">
+        <header class="topbar">
+          <h1 id="page-title">Ringkasan</h1>
+          <div class="topbar-actions">
+            <button class="button button-primary" id="add-transaction" type="button">
+              <span aria-hidden="true">＋</span> Tambah transaksi
+            </button>
+          </div>
+        </header>
+
+        <section class="view-panel active" id="dashboard-view">
+          <div class="welcome-row dashboard-period">
+            <label class="month-picker">
+              <span class="sr-only">Pilih bulan</span>
+              <input id="month-filter" type="month" />
+            </label>
+          </div>
+
+          <div class="summary-grid">
+            <article class="summary-card balance-card">
+              <div class="card-heading"><span>Total saldo</span><span class="card-icon green-icon">↗</span></div>
+              <strong class="summary-value" id="balance-value">Rp0</strong>
+              <span class="card-footnote">Akumulasi seluruh transaksi</span>
+            </article>
+            <article class="summary-card">
+              <div class="card-heading"><span>Pemasukan</span><span class="card-icon income-icon">↓</span></div>
+              <strong class="summary-value" id="income-value">Rp0</strong>
+              <span class="card-footnote"><span class="tiny-dot income-dot"></span> Bulan ini</span>
+            </article>
+            <article class="summary-card">
+              <div class="card-heading"><span>Pengeluaran</span><span class="card-icon expense-icon">↑</span></div>
+              <strong class="summary-value" id="expense-value">Rp0</strong>
+              <span class="card-footnote"><span class="tiny-dot expense-dot"></span> Bulan ini</span>
+            </article>
+          </div>
+
+          <section class="content-card recent-card">
+            <div class="section-heading">
+              <div><h3>Transaksi terbaru</h3></div>
+              <button class="text-button" data-view="transactions" type="button">Semua transaksi <span>→</span></button>
+            </div>
+            <div id="recent-transactions"></div>
+          </section>
+        </section>
+
+        <section class="view-panel" id="transactions-view">
+          <div class="welcome-row">
+            <div><h2>Semua transaksi</h2></div>
+            <button class="button button-secondary export-button" id="export-button" type="button">
+              <span aria-hidden="true">⇩</span> Ekspor CSV
+            </button>
+          </div>
+          <section class="content-card transactions-card">
+            <div class="filter-row">
+              <label class="search-field"><span aria-hidden="true">⌕</span><input id="search-input" type="search" placeholder="Cari transaksi..." /></label>
+              <select id="type-filter" aria-label="Filter jenis transaksi">
+                <option value="all">Semua jenis</option>
+                <option value="expense">Pengeluaran</option>
+                <option value="income">Pemasukan</option>
+              </select>
+              <input id="transactions-month" type="month" aria-label="Filter bulan transaksi" />
+            </div>
+            <div id="all-transactions"></div>
+          </section>
+        </section>
+
+      </main>
+    </div>
+
+    <dialog id="transaction-dialog" class="transaction-dialog" data-type="expense">
+      <form id="transaction-form">
+        <div class="dialog-heading">
+          <div><span class="eyebrow">CATAT KEUANGAN</span><h2 id="dialog-title">Tambah transaksi</h2></div>
+          <button class="close-button" id="close-dialog" type="button" aria-label="Tutup">×</button>
+        </div>
+        <div class="type-toggle" role="group" aria-label="Jenis transaksi">
+          <button type="button" class="type-option selected" data-type="expense">Pengeluaran</button>
+          <button type="button" class="type-option" data-type="income">Pemasukan</button>
+        </div>
+        <input id="transaction-type" type="hidden" value="expense" />
+        <label class="form-label" for="amount-input">Jumlah</label>
+        <div class="amount-input"><span>Rp</span><input id="amount-input" type="text" inputmode="numeric" autocomplete="off" required placeholder="0" /></div>
+        <div class="form-grid">
+          <label class="form-label">Kategori
+            <select id="category-input" required></select>
+          </label>
+          <label class="form-label">Tanggal
+            <input id="date-input" type="date" required />
+          </label>
+        </div>
+        <label class="form-label" for="note-input">Catatan <span class="optional-label">(opsional)</span></label>
+        <input class="note-input" id="note-input" type="text" maxlength="80" placeholder="Contoh: Makan siang bersama teman" />
+        <div class="dialog-actions">
+          <button class="button button-secondary" id="cancel-dialog" type="button">Batal</button>
+          <button class="button button-primary" type="submit">Simpan transaksi</button>
+        </div>
+      </form>
+    </dialog>
+
+    <div class="toast" id="toast" role="status" aria-live="polite"></div>
+  </body>
+</html>
