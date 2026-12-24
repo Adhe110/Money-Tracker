@@ -146,12 +146,12 @@ button { cursor: pointer; }
   .recent-card .transaction-date { display: none; }
 }
 @media (max-width: 720px) {
-  .sidebar { width: auto; height: 60px; inset: auto 0 0; flex-direction: row; align-items: center; justify-content: center; padding: 4px 10px; border-top: 1px solid #e9ece8; border-right: 0; }
+  .sidebar { width: auto; height: calc(60px + env(safe-area-inset-bottom, 0px)); inset: auto 0 0; flex-direction: row; align-items: center; justify-content: center; padding: 4px 10px calc(4px + env(safe-area-inset-bottom, 0px)); border-top: 1px solid #e9ece8; border-right: 0; }
   .brand { display: none; }
   .main-nav { width: 100%; max-width: 300px; grid-template-columns: repeat(2, 1fr); gap: 5px; }
   .nav-link { flex-direction: column; justify-content: center; gap: 1px; padding: 5px; font-size: 9px; }
   .nav-icon { font-size: 16px; }
-  .main-content { margin: 0; padding: 20px 17px 82px; }
+  .main-content { margin: 0; padding: 20px 17px calc(82px + env(safe-area-inset-bottom, 0px)); }
   .topbar { align-items: center; padding-bottom: 16px; }
   .topbar h1 { font-size: 19px; }
   .topbar-actions { gap: 6px; }

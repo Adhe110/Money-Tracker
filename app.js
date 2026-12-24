@@ -269,3 +269,12 @@ document.addEventListener("click", (event) => {
     }
   }
 });
+
+if ("serviceWorker" in navigator && window.isSecureContext && location.protocol !== "file:") {
+  window.addEventListener("load", () => {
+    navigator.serviceWorker.register("./service-worker.js").catch((error) => {
+      console.error("Gagal mendaftarkan service worker Moneywise:", error);
+      showToast("Fitur offline gagal diaktifkan. Coba muat ulang aplikasi.", true);
+    });
+  });
+}
