@@ -173,9 +173,19 @@ function exportCsv() {
     showToast("Belum ada transaksi untuk diekspor.");
     return;
   }
+  const protectSpreadsheetCell = (value) => {
+    const text = String(value);
+    return /^[\s\u0000-\u001f]*[=+\-@]/.test(text) ? `'${text}` : text;
+  };
   const rows = [["Tanggal", "Jenis", "Kategori", "Jumlah", "Catatan"]];
   [...state.transactions].sort((a, b) => a.date.localeCompare(b.date)).forEach((item) => {
-    rows.push([item.date, item.type === "income" ? "Pemasukan" : "Pengeluaran", item.category, item.amount, item.note || ""]);
+    rows.push([
+      protectSpreadsheetCell(item.date),
+      protectSpreadsheetCell(item.type === "income" ? "Pemasukan" : "Pengeluaran"),
+      protectSpreadsheetCell(item.category),
+      item.amount,
+      protectSpreadsheetCell(item.note || "")
+    ]);
   });
   const csv = "\uFEFF" + rows.map((row) => row.map((cell) => `"${String(cell).replace(/"/g, '""')}"`).join(",")).join("\r\n");
   const url = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8" }));
