@@ -22,6 +22,8 @@ const currentMonth = toMonthValue(today);
 let state = loadState();
 let activeMonth = currentMonth;
 let editingId = null;
+let editingNoteId = null;
+let activeNoteFilter = "all";
 let toastTimer;
 
 const byId = (id) => document.getElementById(id);
@@ -41,16 +43,16 @@ function toLocalDateValue(date) {
 function loadState() {
   try {
     const saved = localStorage.getItem(STORAGE_KEY);
-    if (!saved) return { transactions: [] };
+    if (!saved) return { transactions: [], notes: [] };
     const parsed = JSON.parse(saved);
     if (!Array.isArray(parsed.transactions)) {
       throw new Error("Format data tidak sesuai.");
     }
-    return { transactions: parsed.transactions };
+    return { transactions: parsed.transactions, notes: Array.isArray(parsed.notes) ? parsed.notes : [] };
   } catch (error) {
     console.error("Gagal membaca data Moneywise:", error);
     window.setTimeout(() => showToast("Data lokal tidak dapat dibaca. Coba muat ulang browser.", true), 0);
-    return { transactions: [] };
+    return { transactions: [], notes: [] };
   }
 }
 function saveState() {
@@ -130,9 +132,33 @@ function renderAllTransactions() {
   });
   renderTransactionList("all-transactions", matches, "Belum ada transaksi", "Coba ubah filter atau tambahkan transaksi baru.");
 }
+const NOTE_TYPES = { debt: "Utang", receivable: "Piutang", subscription: "Langganan" };
+function renderNotes() {
+  const notes = state.notes || [];
+  const debtTotal = notes.filter((item) => item.type === "debt" && item.status !== "settled").reduce((sum, item) => sum + item.amount, 0);
+  const receivableTotal = notes.filter((item) => item.type === "receivable" && item.status !== "settled").reduce((sum, item) => sum + item.amount, 0);
+  const upcoming = notes.filter((item) => item.date && (item.type === "subscription" ? item.status !== "paused" : item.status === "open"))
+    .sort((a, b) => a.date.localeCompare(b.date)).slice(0, 1)[0];
+  byId("note-summary").innerHTML = `<article class="note-summary-card"><span>Total utang tersisa</span><strong>${money(debtTotal)}</strong></article>
+    <article class="note-summary-card"><span>Total piutang belum diterima</span><strong>${money(receivableTotal)}</strong></article>
+    <article class="note-summary-card upcoming-note"><span>Jatuh tempo terdekat</span><strong>${upcoming ? escapeHtml(upcoming.name) : "Belum ada"}</strong><small>${upcoming ? dateLabel(upcoming.date) : "Catatanmu aman"}</small></article>`;
+  const shown = notes.filter((item) => activeNoteFilter === "all" || item.type === activeNoteFilter)
+    .sort((a, b) => (a.status === "settled" ? 1 : 0) - (b.status === "settled" ? 1 : 0) || a.date.localeCompare(b.date));
+  byId("notes-list").innerHTML = shown.length ? `<div class="note-list">${shown.map((item) => {
+    const subscription = item.type === "subscription";
+    const closed = subscription ? item.status === "paused" : item.status === "settled";
+    const status = subscription ? (closed ? "Dijeda" : "Aktif") : item.type === "debt" ? (closed ? "Lunas" : "Belum lunas") : (closed ? "Sudah diterima" : "Belum diterima");
+    const action = subscription ? (closed ? "Aktifkan" : "Jeda") : (closed ? "Buka lagi" : "Tandai selesai");
+    const overdue = !subscription && item.status !== "settled" && item.date && item.date < toLocalDateValue(new Date());
+    const dateText = item.date ? `${overdue ? "Terlambat" : subscription ? "Tagihan berikutnya" : "Jatuh tempo"}: ${dateLabel(item.date)}` : "Jatuh tempo belum ditentukan";
+    const detail = `${NOTE_TYPES[item.type]} · ${subscription ? `${item.cycle === "yearly" ? "Tahunan" : "Bulanan"} · ` : ""}${dateText}`;
+    return `<article class="note-row ${escapeHtml(item.type)} ${closed ? "is-closed" : ""} ${overdue ? "is-overdue" : ""}"><div class="note-main"><span class="note-type-badge ${escapeHtml(item.type)}" aria-hidden="true">${item.type === "debt" ? "−" : item.type === "receivable" ? "+" : "↻"}</span><div class="note-title"><strong>${escapeHtml(item.name)}</strong><span>${detail}${item.description ? ` · ${escapeHtml(item.description)}` : ""}</span></div></div><div class="note-value"><strong>${money(item.amount)}</strong><span class="note-status">${status}</span></div><div class="note-actions"><button class="note-action" type="button" data-note-toggle="${escapeHtml(item.id)}">${action}</button><button class="note-action" type="button" data-note-edit="${escapeHtml(item.id)}">Edit</button><button class="note-action danger" type="button" data-note-delete="${escapeHtml(item.id)}">Hapus</button></div></article>`;
+  }).join("")}</div>` : emptyState("Belum ada catatan", "Tambahkan utang, piutang, atau langganan untuk mulai melacaknya.");
+}
 function render() {
   renderDashboard();
   renderAllTransactions();
+  renderNotes();
 }
 function populateCategories(type, selected) {
   const categories = type === "income" ? INCOME_CATEGORIES : EXPENSE_CATEGORIES;
@@ -165,8 +191,45 @@ function setView(view) {
   document.querySelectorAll("[data-view]").forEach((button) => {
     if (button.classList.contains("nav-link")) button.classList.toggle("active", button.dataset.view === view);
   });
-  byId("page-title").textContent = ({ dashboard: "Ringkasan", transactions: "Transaksi" })[view];
+  byId("page-title").textContent = ({ dashboard: "Ringkasan", transactions: "Transaksi", notes: "Catatan" })[view];
+  byId("add-transaction").hidden = view === "notes";
+  byId("add-note").hidden = view !== "notes";
   if (view === "transactions") renderAllTransactions();
+  if (view === "notes") renderNotes();
+}
+function openNoteDialog(note) {
+  editingNoteId = note ? note.id : null;
+  byId("note-dialog-title").textContent = note ? "Edit catatan" : "Tambah catatan";
+  byId("note-type").value = note ? note.type : "debt";
+  byId("note-name").value = note ? note.name : "";
+  byId("note-amount").value = note ? formatGroupedNumber(note.amount) : "";
+  byId("note-use-date").checked = note ? Boolean(note.date) : false;
+  byId("note-date").value = note ? note.date : "";
+  byId("note-cycle").value = note && note.cycle ? note.cycle : "monthly";
+  byId("note-status").value = note ? note.status : "open";
+  byId("note-description").value = note ? note.description || "" : "";
+  updateNoteForm();
+  byId("note-dialog").showModal();
+  byId("note-name").focus();
+}
+function updateNoteForm() {
+  const type = byId("note-type").value;
+  const subscription = type === "subscription";
+  byId("note-dialog").dataset.type = type;
+  byId("note-date-label").firstChild.textContent = subscription ? "Tagihan berikutnya" : "Jatuh tempo";
+  syncNoteDateControl();
+  byId("note-cycle-wrap").hidden = !subscription;
+  const status = byId("note-status");
+  const previousStatus = status.value;
+  status.innerHTML = subscription ? '<option value="open">Aktif</option><option value="paused">Dijeda</option>' : type === "debt" ? '<option value="open">Belum lunas</option><option value="settled">Lunas</option>' : '<option value="open">Belum diterima</option><option value="settled">Sudah diterima</option>';
+  status.value = [...status.options].some((option) => option.value === previousStatus) ? previousStatus : "open";
+}
+function syncNoteDateControl() {
+  const useDate = byId("note-use-date").checked;
+  byId("note-date-label").hidden = !useDate;
+  byId("note-date-fields").classList.toggle("no-date", !useDate);
+  if (!useDate) byId("note-date").value = "";
+  else if (!byId("note-date").value) byId("note-date").value = toLocalDateValue(new Date());
 }
 function exportCsv() {
   if (!state.transactions.length) {
@@ -206,6 +269,51 @@ document.querySelectorAll(".nav-link, .text-button").forEach((button) => {
   button.addEventListener("click", () => setView(button.dataset.view));
 });
 byId("add-transaction").addEventListener("click", () => openDialog(null));
+byId("add-note").addEventListener("click", () => openNoteDialog(null));
+byId("close-note-dialog").addEventListener("click", () => byId("note-dialog").close());
+byId("cancel-note-dialog").addEventListener("click", () => byId("note-dialog").close());
+byId("note-type").addEventListener("change", () => {
+  updateNoteForm();
+  if (!editingNoteId) {
+    byId("note-use-date").checked = byId("note-type").value !== "debt";
+    syncNoteDateControl();
+  }
+});
+byId("note-use-date").addEventListener("change", syncNoteDateControl);
+document.querySelectorAll("[data-note-filter]").forEach((button) => button.addEventListener("click", () => {
+  activeNoteFilter = button.dataset.noteFilter;
+  document.querySelectorAll("[data-note-filter]").forEach((tab) => tab.classList.toggle("active", tab === button));
+  renderNotes();
+}));
+byId("note-amount").addEventListener("input", (event) => {
+  const input = event.currentTarget;
+  const digitsBeforeCaret = input.value.slice(0, input.selectionStart).replace(/\D/g, "").length;
+  const formatted = formatGroupedNumber(input.value);
+  input.value = formatted;
+  let caret = 0; let seen = 0;
+  while (caret < formatted.length && seen < digitsBeforeCaret) { if (/\d/.test(formatted[caret])) seen++; caret++; }
+  input.setSelectionRange(caret, caret);
+});
+byId("note-form").addEventListener("submit", (event) => {
+  event.preventDefault();
+  const amount = Number(byId("note-amount").value.replace(/,/g, ""));
+  if (!Number.isFinite(amount) || amount <= 0) { showToast("Masukkan jumlah catatan yang valid.", true); return; }
+  const old = (state.notes || []).find((item) => item.id === editingNoteId);
+  const item = {
+    id: editingNoteId || (crypto.randomUUID ? crypto.randomUUID() : `${Date.now()}-${Math.random().toString(16).slice(2)}`),
+    type: byId("note-type").value, name: byId("note-name").value.trim(), amount,
+    date: byId("note-date").value, cycle: byId("note-cycle").value,
+    status: byId("note-status").value, description: byId("note-description").value.trim(),
+    createdAt: old ? old.createdAt : Date.now()
+  };
+  state.notes = state.notes || [];
+  state.notes = editingNoteId ? state.notes.map((existing) => existing.id === editingNoteId ? item : existing) : [...state.notes, item];
+  if (!saveState()) return;
+  byId("note-dialog").close();
+  renderNotes();
+  showToast(editingNoteId ? "Catatan berhasil diperbarui." : "Catatan berhasil disimpan.");
+  editingNoteId = null;
+});
 byId("close-dialog").addEventListener("click", () => byId("transaction-dialog").close());
 byId("cancel-dialog").addEventListener("click", () => byId("transaction-dialog").close());
 byId("export-button").addEventListener("click", exportCsv);
@@ -262,6 +370,28 @@ byId("transaction-form").addEventListener("submit", (event) => {
   editingId = null;
 });
 document.addEventListener("click", (event) => {
+  const editNoteButton = event.target.closest("[data-note-edit]");
+  const deleteNoteButton = event.target.closest("[data-note-delete]");
+  const toggleNoteButton = event.target.closest("[data-note-toggle]");
+  if (editNoteButton) {
+    const note = (state.notes || []).find((item) => item.id === editNoteButton.dataset.noteEdit);
+    if (note) openNoteDialog(note);
+  }
+  if (toggleNoteButton) {
+    const note = (state.notes || []).find((item) => item.id === toggleNoteButton.dataset.noteToggle);
+    if (note) {
+      const closed = note.type === "subscription" ? note.status === "paused" : note.status === "settled";
+      note.status = note.type === "subscription" ? (closed ? "open" : "paused") : (closed ? "open" : "settled");
+      if (saveState()) { renderNotes(); showToast("Status catatan diperbarui."); }
+    }
+  }
+  if (deleteNoteButton) {
+    const note = (state.notes || []).find((item) => item.id === deleteNoteButton.dataset.noteDelete);
+    if (note && window.confirm(`Hapus catatan ${note.name}?`)) {
+      state.notes = state.notes.filter((item) => item.id !== note.id);
+      if (saveState()) { renderNotes(); showToast("Catatan berhasil dihapus."); }
+    }
+  }
   const editButton = event.target.closest("[data-edit]");
   const deleteButton = event.target.closest("[data-delete]");
   if (editButton) {
